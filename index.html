@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Miniaturas IA - Extrae y Genera con IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .drop-zone { transition: all 0.2s ease-in-out; }
+        .drop-zone.dragover {
+            background-color: #eff6ff;
+            border-color: #3b82f6;
+            transform: scale(1.02);
+        }
+        /* Custom Scrollbar for thumbnails */
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen p-4 md:p-8 font-sans text-slate-800">
+
+    <!-- Alertas personalizadas (Toast) -->
+    <div id="custom-alert" class="fixed top-4 right-4 z-50 transform transition-all duration-300 translate-x-full opacity-0 max-w-sm w-full bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded shadow-lg flex items-start">
+        <i data-lucide="alert-circle" class="w-5 h-5 mr-3 mt-0.5 flex-shrink-0"></i>
+        <div class="flex-1">
+            <p id="alert-message" class="text-sm font-medium">Mensaje de error</p>
+        </div>
+        <button onclick="closeAlert()" class="text-red-500 hover:text-red-700 ml-3">
+            <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+    </div>
+
+    <main class="max-w-4xl mx-auto space-y-6">
+        <!-- Encabezado -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 text-center md:text-left">
+            <div>
+                <h1 class="text-3xl md:text-4xl font-bold text-slate-900 mb-2 flex items-center justify-center md:justify-start gap-2">
+                    <i data-lucide="youtube" class="w-8 h-8 text-red-500"></i> Miniaturas IA
+                </h1>
+                <p class="text-slate-500">Sube un video y extrae las mejores miniaturas generadas con IA</p>
+            </div>
+            <button onclick="resetApp()" class="px-5 py-2.5 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-xl font-medium transition-all flex items-center shadow-sm border border-slate-200 active:scale-95">
+                <i data-lucide="rotate-ccw" class="w-4 h-4 mr-2"></i> Reiniciar App
+            </button>
+        </header>
+
+        <!-- Selector de formato -->
+        <div id="format-selector" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 transition-all duration-300">
+            <h2 class="text-lg font-medium text-slate-800 mb-4 flex items-center">
+                <i data-lucide="crop" class="w-5 h-5 mr-2 text-blue-500"></i>
+                Formato de Miniatura
+            </h2>
+            <div class="flex flex-wrap gap-4">
+                <label class="flex items-center space-x-2 cursor-pointer bg-slate-50 px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-100 transition-colors">
+                    <input type="radio" name="aspect-ratio" value="16:9" checked class="text-blue-600 focus:ring-blue-500 w-4 h-4">
+                    <span class="text-slate-700 font-medium">16:9 (YouTube)</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer bg-slate-50 px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-100 transition-colors">
+                    <input type="radio" name="aspect-ratio" value="9:16" class="text-blue-600 focus:ring-blue-500 w-4 h-4">
+                    <span class="text-slate-700 font-medium">9:16 (Shorts/TikTok)</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer bg-slate-50 px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-100 transition-colors">
+                    <input type="radio" name="aspect-ratio" value="1:1" class="text-blue-600 focus:ring-blue-500 w-4 h-4">
+                    <span class="text-slate-700 font-medium">1:1 (Cuadrado)</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Zona de carga -->
+        <div id="upload-section" class="bg-white rounded-2xl shadow-sm border-2 border-dashed border-slate-300 p-12 text-center drop-zone cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors relative">
+            <input type="file" id="video-input" accept="video/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+            <div class="flex flex-col items-center justify-center space-y-4 pointer-events-none relative z-0">
+                <div class="bg-blue-100 p-4 rounded-full text-blue-600">
+                    <i data-lucide="upload-cloud" class="w-10 h-10"></i>
+                </div>
+                <div>
+                    <p class="text-lg font-medium text-slate-700">Arrastra tu video aquí</p>
+                    <p class="text-sm text-slate-500 mt-1">O haz clic para seleccionar (Max 25MB)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección de Carga (Progreso) -->
+        <div id="loading-section" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
+            <div class="flex flex-col items-center justify-center space-y-4">
+                <i data-lucide="loader-2" class="w-10 h-10 text-blue-500 animate-spin"></i>
+                <div class="w-full max-w-md">
+                    <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="progress-bar" class="h-full bg-blue-500 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="progress-text" class="text-sm text-slate-500 mt-3 font-medium">Cargando video...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección de Resultados -->
+        <div id="results-section" class="hidden space-y-6">
+            <!-- Miniaturas -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-semibold text-slate-800 flex items-center">
+                        <i data-lucide="image" class="w-5 h-5 mr-2 text-blue-500"></i>
+                        Miniaturas extraídas
+                    </h2>
+                </div>
+                <!-- Contenedor scroll horizontal para miniaturas -->
+                <div id="thumbnails-container" class="flex gap-4 overflow-x-auto pb-4 snap-x scrollbar-hide py-2">
+                    <!-- Las miniaturas se inyectarán aquí por JS -->
+                </div>
+            </div>
+            
+            <!-- Metadatos de la IA -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-semibold text-slate-800 flex items-center">
+                        <i data-lucide="sparkles" class="w-5 h-5 mr-2 text-amber-500"></i>
+                        Sugerencias de IA (Gemini)
+                    </h2>
+                </div>
+                <div id="metadata-container" class="prose prose-slate max-w-none text-slate-700">
+                    <p class="text-slate-500 italic flex items-center gap-2">
+                        <i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Generando ideas de contenido...
+                    </p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal para Análisis y Funciones Extra de IA -->
+    <div id="ai-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden transform scale-95 transition-transform duration-300" id="ai-modal-content">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 class="text-lg font-semibold text-slate-800 flex items-center">
+                    <i data-lucide="sparkles" class="w-5 h-5 mr-2 text-purple-500"></i>
+                    Análisis de la IA
+                </h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="ai-modal-body" class="p-6 prose prose-slate max-w-none text-sm max-h-[60vh] overflow-y-auto">
+                <!-- Contenido modal -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Elementos ocultos para procesamiento -->
+    <video id="hidden-video" class="hidden" muted playsinline></video>
+    <canvas id="hidden-canvas" class="hidden"></canvas>
+
+    <script>
+        // Inicializar Iconos
+        lucide.createIcons();
+
+        // Variables Globales e Interfaces DOM
+        const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+        const apiKey = ""; // API Key gestionada automáticamente por el entorno
+        
+        const fileInput = document.getElementById('video-input');
+        const dropZone = document.getElementById('upload-section');
+        const formatSelector = document.getElementById('format-selector');
+        const loadingSection = document.getElementById('loading-section');
+        const resultsSection = document.getElementById('results-section');
+        
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+        const thumbnailsContainer = document.getElementById('thumbnails-container');
+        const metadataContainer = document.getElementById('metadata-container');
+        
+        const hiddenVideo = document.getElementById('hidden-video');
+        const hiddenCanvas = document.getElementById('hidden-canvas');
+        const ctx = hiddenCanvas.getContext('2d');
+        const customAlert = document.getElementById('custom-alert');
+        const alertMessage = document.getElementById('alert-message');
+        const aiModal = document.getElementById('ai-modal');
+        const aiModalContent = document.getElementById('ai-modal-content');
+        const aiModalBody = document.getElementById('ai-modal-body');
+
+        let extractedThumbnailsData = []; // Guardar imágenes base64 de la sesión activa
+
+        // Drag & Drop Listeners
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        // Sistema de Alertas Personalizadas
+        let alertTimeout;
+        function showAlert(message) {
+            alertMessage.textContent = message;
+            customAlert.classList.remove('translate-x-full', 'opacity-0');
+            
+            clearTimeout(alertTimeout);
+            alertTimeout = setTimeout(() => {
+                closeAlert();
+            }, 5000);
+        }
+
+        function closeAlert() {
+            customAlert.classList.add('translate-x-full', 'opacity-0');
+        }
+
+        function updateProgress(percent, text) {
+            progressBar.style.width = `${percent}%`;
+            progressText.textContent = text;
+        }
+
+        // Procesamiento de Archivo
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0];
+
+            if (!file.type.startsWith('video/')) {
+                showAlert('Por favor, selecciona un archivo de video válido.');
+                return;
+            }
+
+            if (file.size > MAX_FILE_SIZE) {
+                showAlert(`El video es muy grande. Máximo: 25 MB. (Tu archivo: ${(file.size / (1024 * 1024)).toFixed(2)} MB)`);
+                return;
+            }
+
+            processVideo(file);
+        }
+
+        async function processVideo(file) {
+            // Actualizar UI para estado de carga
+            dropZone.classList.add('hidden');
+            formatSelector.classList.add('hidden');
+            loadingSection.classList.remove('hidden');
+            resultsSection.classList.add('hidden');
+            
+            thumbnailsContainer.innerHTML = '';
+            metadataContainer.innerHTML = `
+                <p class="text-slate-500 italic flex items-center gap-2">
+                    <i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Generando ideas de contenido...
+                </p>`;
+            lucide.createIcons();
+            
+            updateProgress(5, 'Cargando video en memoria...');
+
+            let videoUrl = null;
+            try {
+                videoUrl = URL.createObjectURL(file);
+                hiddenVideo.src = videoUrl;
+                
+                // Esperar a que carguen los metadatos
+                await new Promise((resolve, reject) => {
+                    hiddenVideo.onloadedmetadata = resolve;
+                    hiddenVideo.onerror = reject;
+                });
+
+                updateProgress(15, 'Calculando formato de recorte...');
+                
+                // Formato de miniatura (Aspect Ratio)
+                const ratioString = document.querySelector('input[name="aspect-ratio"]:checked').value;
+                let targetRatio = 16 / 9;
+                if (ratioString === '9:16') targetRatio = 9 / 16;
+                else if (ratioString === '1:1') targetRatio = 1;
+
+                const videoWidth = hiddenVideo.videoWidth;
+                const videoHeight = hiddenVideo.videoHeight;
+                const currentRatio = videoWidth / videoHeight;
+
+                // Lógica de recorte centrada (Crop parameters)
+                let cropW = videoWidth, cropH = videoHeight;
+                let cropX = 0, cropY = 0;
+
+                if (currentRatio > targetRatio) {
+                    cropW = videoHeight * targetRatio;
+                    cropX = (videoWidth - cropW) / 2;
+                } else {
+                    cropH = videoWidth / targetRatio;
+                    cropY = (videoHeight - cropH) / 2;
+                }
+
+                hiddenCanvas.width = cropW;
+                hiddenCanvas.height = cropH;
+
+                // Extraer 5 fotogramas distribuidos equitativamente
+                const duration = hiddenVideo.duration;
+                const intervals = [0.1, 0.3, 0.5, 0.7, 0.9];
+                extractedThumbnailsData = [];
+
+                for (let i = 0; i < intervals.length; i++) {
+                    hiddenVideo.currentTime = duration * intervals[i];
+                    
+                    // Esperar a que el video busque el fotograma exacto
+                    await new Promise((resolve) => {
+                        hiddenVideo.onseeked = resolve;
+                    });
+
+                    // Dibujar y recortar
+                    ctx.drawImage(hiddenVideo, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+                    const dataUrl = hiddenCanvas.toDataURL('image/jpeg', 0.8);
+                    extractedThumbnailsData.push(dataUrl);
+                    
+                    updateProgress(15 + ((i + 1) * 12), `Extrayendo cuadro ${i + 1}/5...`);
+                    
+                    // Renderizar en interfaz pasando el índice del array
+                    renderThumbnail(dataUrl, i + 1, targetRatio, i);
+                }
+
+                URL.revokeObjectURL(videoUrl);
+
+                updateProgress(80, 'Consultando a la IA (Gemini)...');
+
+                // Utilizar la miniatura central (índice 2) para el análisis de la IA
+                const bestThumbnailBase64 = extractedThumbnailsData[2].split(',')[1];
+                
+                // Procesar Metadatos en paralelo
+                await generateMetadata(bestThumbnailBase64);
+
+                updateProgress(100, '¡Proceso finalizado!');
+                
+                // Terminar transición
+                setTimeout(() => {
+                    loadingSection.classList.add('hidden');
+                    resultsSection.classList.remove('hidden');
+                    lucide.createIcons();
+                }, 500);
+
+            } catch (error) {
+                console.error(error);
+                showAlert('Hubo un error procesando el video. Intenta con un archivo diferente.');
+                if (videoUrl) URL.revokeObjectURL(videoUrl);
+                resetApp();
+            }
+        }
+
+        function renderThumbnail(dataUrl, index, ratioValue, arrayIndex) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'flex-none flex flex-col items-center group snap-center';
+            wrapper.style.width = '200px';
+
+            const imgContainer = document.createElement('div');
+            imgContainer.className = 'w-full relative rounded-xl overflow-hidden shadow-sm border border-slate-200 bg-slate-100 group-hover:shadow-md transition-all';
+            imgContainer.style.aspectRatio = ratioValue;
+            
+            const img = document.createElement('img');
+            img.src = dataUrl;
+            img.className = 'w-full h-full object-cover';
+            img.alt = `Miniatura ${index}`;
+
+            const overlay = document.createElement('div');
+            overlay.className = 'absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center';
+            
+            const downloadBtn = document.createElement('a');
+            downloadBtn.href = dataUrl;
+            downloadBtn.download = `miniatura_ia_${index}.jpg`;
+            downloadBtn.className = 'bg-white text-slate-900 rounded-full p-3 hover:scale-110 transition-transform shadow-lg cursor-pointer flex items-center justify-center';
+            downloadBtn.innerHTML = '<i data-lucide="download" class="w-5 h-5"></i>';
+            downloadBtn.onclick = (e) => e.stopPropagation();
+
+            overlay.appendChild(downloadBtn);
+            imgContainer.appendChild(img);
+            imgContainer.appendChild(overlay);
+
+            // Contenedor de acciones debajo de la imagen
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'flex flex-col w-full mt-2 gap-1';
+
+            const downloadLink = document.createElement('a');
+            downloadLink.href = dataUrl;
+            downloadLink.download = `miniatura_ia_${index}.jpg`;
+            downloadLink.className = 'text-sm text-blue-600 font-medium hover:text-blue-800 transition-colors flex items-center px-3 py-1.5 bg-blue-50 hover:bg-blue-100 rounded-lg w-full justify-center';
+            downloadLink.innerHTML = '<i data-lucide="download" class="w-4 h-4 mr-1"></i> Bajar';
+
+            const analyzeBtn = document.createElement('button');
+            analyzeBtn.onclick = () => analyzeThumbnailCTR(arrayIndex);
+            analyzeBtn.className = 'text-sm text-purple-600 font-medium hover:text-purple-800 transition-colors flex items-center px-3 py-1.5 bg-purple-50 hover:bg-purple-100 rounded-lg w-full justify-center';
+            analyzeBtn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4 mr-1"></i> ✨ Evaluar CTR';
+
+            actionsDiv.appendChild(downloadLink);
+            actionsDiv.appendChild(analyzeBtn);
+
+            wrapper.appendChild(imgContainer);
+            wrapper.appendChild(actionsDiv);
+            thumbnailsContainer.appendChild(wrapper);
+        }
+
+        async function generateMetadata(base64ImageData) {
+            try {
+                // Usando el modelo de preview optimizado para el entorno
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    systemInstruction: {
+                        parts: [{ 
+                            text: "Eres un experto en redes sociales y SEO. Responde EXCLUSIVAMENTE en formato HTML semántico usando etiquetas como <h3>, <p>, <ul>, <li> y <strong> para resaltar. NUNCA uses Markdown, no uses asteriscos (**) ni bloques de código (```)." 
+                        }]
+                    },
+                    contents: [{
+                        parts: [
+                            { text: "Analiza esta imagen (fotograma de un video). Genera para redes sociales:\n1. Un título atractivo y llamativo.\n2. Una descripción corta y cautivadora.\n3. 5 a 7 etiquetas (hashtags) relevantes.\nTodo debe estar estructurado y formateado en HTML." },
+                            { inlineData: { mimeType: "image/jpeg", data: base64ImageData } }
+                        ]
+                    }]
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("Error en API de Gemini");
+                const data = await response.json();
+                
+                let aiHtml = data.candidates[0].content.parts[0].text;
+                // Limpiar posibles bloques markdown residuales por si la IA los incluye
+                aiHtml = aiHtml.replace(/```html/gi, '').replace(/```/g, '').trim();
+
+                metadataContainer.innerHTML = aiHtml;
+            } catch (error) {
+                console.error("Error al generar metadatos:", error);
+                metadataContainer.innerHTML = `
+                    <div class="p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">
+                        <p class="font-medium flex items-center">
+                            <i data-lucide="alert-triangle" class="w-5 h-5 mr-2"></i>
+                            No se pudo generar el texto descriptivo
+                        </p>
+                        <p class="text-sm mt-1 mb-2">Hubo un error de conexión con la IA.</p>
+                    </div>`;
+                lucide.createIcons();
+            }
+        }
+
+        // ==========================================
+        // NUEVAS FUNCIONALIDADES LLM (Gemini API)
+        // ==========================================
+        
+        function openModal() {
+            aiModal.classList.remove('hidden');
+            setTimeout(() => {
+                aiModal.classList.remove('opacity-0');
+                aiModalContent.classList.remove('scale-95');
+            }, 10);
+            aiModalBody.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-8 text-slate-500">
+                    <i data-lucide="loader" class="w-8 h-8 animate-spin mb-4 text-purple-500"></i>
+                    <p>La IA está analizando la imagen...</p>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function closeModal() {
+            aiModal.classList.add('opacity-0');
+            aiModalContent.classList.add('scale-95');
+            setTimeout(() => aiModal.classList.add('hidden'), 300);
+        }
+
+        // Funcionalidad 1: Analizador de CTR por miniatura
+        async function analyzeThumbnailCTR(index) {
+            openModal();
+            const base64ImageData = extractedThumbnailsData[index].split(',')[1];
+            
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                const payload = {
+                    systemInstruction: { 
+                        parts: [ { text: "Eres un experto en YouTube, psicología del color y CTR (Click-Through Rate). Analiza la imagen. Responde siempre en HTML semántico (<p>, <ul>, <li>, <strong>) sin usar formato markdown (```). Sé muy directo y aporta críticas constructivas." } ]
+                    },
+                    contents: [
+                        {
+                            parts: [
+                                { text: "Analiza esta miniatura potencial. 1. Califica su Potencial de Click (Alto/Medio/Bajo). 2. Describe la emoción principal que transmite. 3. Da una sugerencia de diseño agresiva para mejorarla (ej: 'añade texto gigante en rojo', 'aumenta el brillo en el rostro')." },
+                                { inlineData: { mimeType: "image/jpeg", data: base64ImageData } }
+                            ]
+                        }
+                    ]
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("Error en API de Gemini");
+                const data = await response.json();
+                
+                let aiHtml = data.candidates[0].content.parts[0].text;
+                aiHtml = aiHtml.replace(/```html/g, '').replace(/```/g, '').trim();
+
+                aiModalBody.innerHTML = `
+                    <div class="mb-5 rounded-lg overflow-hidden border border-slate-200 shadow-sm w-full mx-auto relative group">
+                        <img src="${extractedThumbnailsData[index]}" class="w-full h-auto" />
+                    </div>
+                    ${aiHtml}
+                `;
+            } catch (error) {
+                aiModalBody.innerHTML = `<p class="text-red-500">Hubo un error al analizar la miniatura. Intenta de nuevo.</p>`;
+            }
+        }
+
+        function resetApp() {
+            fileInput.value = '';
+            hiddenVideo.src = '';
+            extractedThumbnailsData = [];
+            
+            resultsSection.classList.add('hidden');
+            loadingSection.classList.add('hidden');
+            
+            dropZone.classList.remove('hidden');
+            formatSelector.classList.remove('hidden');
+            
+            updateProgress(0, 'Esperando video...');
+            closeAlert();
+            
+            // Refrescar íconos (por si alguno se perdió al reiniciar)
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
